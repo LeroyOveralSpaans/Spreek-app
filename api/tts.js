@@ -1,0 +1,73 @@
+export default async function handler(req, res) {
+    // Set CORS headers
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+
+    // Handle preflight requests
+    if (req.method === 'OPTIONS') {
+        res.status(200).end();
+        return;
+    }
+
+    // Only allow POST requests
+    if (req.method !== 'POST') {
+        res.status(405).json({ error: 'Method not allowed' });
+        return;
+    }
+
+    try {
+        // Check for API key
+        const apiKey = process.env.OPENAI_API_KEY;
+        if (!apiKey) {
+            res.status(500).json({ error: 'OpenAI API key not configured' });
+            return;
+        }
+
+        // Parse request body
+        const { text } = req.body;
+
+        if (!text) {
+            res.status(400).json({ error: 'Missing text parameter' });
+            return;
+        }
+
+        // Call OpenAI TTS API
+        const response = await fetch('https://api.openai.com/v1/audio/speech', {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${apiKey}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                model: 'tts-1',
+                input: text,
+                voice: 'nova',
+                response_format: 'mp3',
+                speed: 1.0
+            })
+        });
+
+        if (!response.ok) {
+            const errorData = await response.json();
+            console.error('OpenAI TTS API error:', errorData);
+            res.status(response.status).json({ error: 'TTS request failed' });
+            return;
+        }
+
+        // Get the audio buffer
+        const audioBuffer = await response.arrayBuffer();
+
+        // Set response headers for MP3
+        res.setHeader('Content-Type', 'audio/mpeg');
+        res.setHeader('Content-Length', audioBuffer.byteLength);
+        res.setHeader('Cache-Control', 'no-cache');
+
+        // Send the raw MP3 bytes
+        res.status(200).send(Buffer.from(audioBuffer));
+
+    } catch (error) {
+        console.error('TTS error:', error);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+}
