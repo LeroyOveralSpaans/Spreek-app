@@ -32,7 +32,22 @@ export default async function handler(req, res) {
             return;
         }
 
-        // Call OpenAI TTS API
+        // Normalize text for better TTS quality
+        let normalizedText = text.trim()
+            .replace(/\s+/g, ' ') // Collapse multiple spaces
+            .replace(/([.!?])\s*([A-Z])/g, '$1 $2'); // Ensure space after punctuation
+        
+        // Ensure text ends with proper punctuation
+        if (!/[.!?…]$/.test(normalizedText)) {
+            normalizedText += '.';
+        }
+
+        // Prepare text for Castilian Spanish pronunciation
+        // Note: The nova voice with es-ES should handle z/c → th automatically
+        // but we can add hints if needed
+        const castilianText = normalizedText;
+
+        // Call OpenAI TTS API with gpt-4o-mini-tts
         const response = await fetch('https://api.openai.com/v1/audio/speech', {
             method: 'POST',
             headers: {
@@ -40,8 +55,8 @@ export default async function handler(req, res) {
                 'Content-Type': 'application/json'
             },
             body: JSON.stringify({
-                model: 'tts-1',
-                input: text,
+                model: 'gpt-4o-mini-tts',
+                input: castilianText,
                 voice: 'nova',
                 response_format: 'mp3',
                 speed: 1.0

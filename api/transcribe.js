@@ -36,9 +36,21 @@ export default async function handler(req, res) {
         // Convert the file to a buffer
         const audioBuffer = Buffer.from(await audioFile.arrayBuffer());
 
+        // Determine file type and extension
+        let fileExtension = 'webm';
+        let mimeType = 'audio/webm';
+        
+        if (audioFile.type.includes('mp4') || audioFile.name?.includes('.mp4')) {
+            fileExtension = 'mp4';
+            mimeType = 'audio/mp4';
+        } else if (audioFile.type.includes('webm') || audioFile.name?.includes('.webm')) {
+            fileExtension = 'webm';
+            mimeType = 'audio/webm';
+        }
+
         // Create form data for OpenAI
         const openAIFormData = new FormData();
-        openAIFormData.append('file', new Blob([audioBuffer], { type: audioFile.type }), 'audio.webm');
+        openAIFormData.append('file', new Blob([audioBuffer], { type: mimeType }), `audio.${fileExtension}`);
         openAIFormData.append('model', 'whisper-1');
         openAIFormData.append('language', 'es');
 

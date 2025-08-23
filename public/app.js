@@ -19,6 +19,8 @@ class SpanishLearningApp {
             'B2': 'Ana',
             'C1': 'Isabel'
         };
+        this.audioStream = null;
+        this.isStreaming = false;
         
         this.initializeElements();
         this.bindEvents();
@@ -50,9 +52,9 @@ class SpanishLearningApp {
         this.beginChatBtn.addEventListener('click', () => this.activateChat());
 
         // Microphone events
-        this.micBtn.addEventListener('mousedown', (e) => this.startRecording(e));
-        this.micBtn.addEventListener('mouseup', () => this.stopRecording());
-        this.micBtn.addEventListener('mouseleave', () => this.stopRecording());
+        this.micBtn.addEventListener('pointerdown', (e) => this.startRecording(e));
+        this.micBtn.addEventListener('pointerup', () => this.stopRecording());
+        this.micBtn.addEventListener('pointercancel', () => this.stopRecording());
         
         // Touch events for mobile
         this.micBtn.addEventListener('touchstart', (e) => {
@@ -138,11 +140,20 @@ class SpanishLearningApp {
 
     async activateChat() {
         try {
-            // Request microphone permission
-            await navigator.mediaDevices.getUserMedia({ audio: true });
+            // Request microphone permission with enhanced audio settings
+            this.audioStream = await navigator.mediaDevices.getUserMedia({ 
+                audio: { 
+                    echoCancellation: true, 
+                    noiseSuppression: true, 
+                    autoGainControl: true 
+                } 
+            });
             
             // Unlock audio
             await this.unlockAudio();
+            
+            // Prewarm TTS
+            await this.prewarmTTS();
             
             // Show chat interface
             this.chatActivated = true;
@@ -159,26 +170,67 @@ class SpanishLearningApp {
             
         } catch (error) {
             console.error('Error activating chat:', error);
-            this.showError('Er ging iets mis bij het activeren van de chat. Probeer het opnieuw.');
+            if (error.name === 'NotAllowedError') {
+                this.showError('Toegang tot microfoon geweigerd. Sta de microfoon toe in je browserinstellingen om verder te gaan.');
+            } else {
+                this.showError('Er ging iets mis bij het activeren van de chat. Probeer het opnieuw.');
+            }
+        }
+    }
+
+    async prewarmTTS() {
+        try {
+            const response = await fetch('/api/tts', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ text: 'Hola.' })
+            });
+            
+            if (response.ok) {
+                const audioBlob = await response.blob();
+                // Play silently to warm up
+                const audioUrl = URL.createObjectURL(audioBlob);
+                const tempAudio = new Audio(audioUrl);
+                tempAudio.volume = 0;
+                await tempAudio.play();
+                setTimeout(() => {
+                    URL.revokeObjectURL(audioUrl);
+                }, 1000);
+            }
+        } catch (error) {
+            console.error('TTS prewarm failed:', error);
         }
     }
 
     async startRecording(e) {
-        if (this.isRecording || !this.chatActivated) return;
+        if (this.isRecording || !this.chatActivated || !this.audioStream) return;
         
         try {
-            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-            this.mediaRecorder = new MediaRecorder(stream);
+            // Determine best MIME type
+            let mimeType = 'audio/webm;codecs=opus';
+            if (!MediaRecorder.isTypeSupported(mimeType)) {
+                mimeType = 'audio/mp4';
+                if (!MediaRecorder.isTypeSupported(mimeType)) {
+                    mimeType = '';
+                }
+            }
+            
+            this.mediaRecorder = new MediaRecorder(this.audioStream, { mimeType });
             this.audioChunks = [];
             
             this.mediaRecorder.ondataavailable = (event) => {
-                this.audioChunks.push(event.data);
+                if (event.data.size > 0) {
+                    this.audioChunks.push(event.data);
+                }
             };
             
             this.mediaRecorder.onstop = async () => {
-                const audioBlob = new Blob(this.audioChunks, { type: this.mediaRecorder.mimeType });
-                await this.processAudio(audioBlob);
-                stream.getTracks().forEach(track => track.stop());
+                if (this.audioChunks.length > 0) {
+                    const audioBlob = new Blob(this.audioChunks, { type: this.mediaRecorder.mimeType });
+                    await this.processAudio(audioBlob);
+                }
             };
             
             this.mediaRecorder.start();
@@ -194,8 +246,8 @@ class SpanishLearningApp {
             }, 1000);
             
         } catch (error) {
-            console.error('Error accessing microphone:', error);
-            this.showError('Er ging iets mis bij het toegang tot de microfoon. Controleer de permissies.');
+            console.error('Error starting recording:', error);
+            this.showError('Opnemen is mislukt. Probeer het opnieuw.');
         }
     }
 
@@ -219,7 +271,14 @@ class SpanishLearningApp {
     async processAudio(audioBlob) {
         try {
             const formData = new FormData();
-            formData.append('audio', audioBlob);
+            
+            // Determine file extension based on MIME type
+            let extension = 'webm';
+            if (audioBlob.type.includes('mp4')) {
+                extension = 'mp4';
+            }
+            
+            formData.append('audio', audioBlob, `recording.${extension}`);
             
             const response = await fetch('/api/transcribe', {
                 method: 'POST',
@@ -276,14 +335,74 @@ class SpanishLearningApp {
             
             const result = await response.json();
             if (result.reply) {
-                this.addMessage(result.reply, 'assistant');
-                await this.playTTS(result.reply);
+                // Start streaming the reply
+                this.streamTutorResponse(result.reply);
             }
             
         } catch (error) {
             console.error('Error getting chat response:', error);
             this.showError('Er is een fout opgetreden bij het ophalen van het antwoord.');
         }
+    }
+
+    streamTutorResponse(fullText) {
+        if (this.isStreaming) return;
+        
+        this.isStreaming = true;
+        
+        // Create message container
+        const messageDiv = document.createElement('div');
+        messageDiv.className = 'message tutor fade-in';
+        
+        const contentDiv = document.createElement('div');
+        contentDiv.className = 'message-content';
+        contentDiv.textContent = '';
+        
+        // Add replay button
+        const replayBtn = document.createElement('button');
+        replayBtn.className = 'replay-btn';
+        replayBtn.innerHTML = '🔊';
+        replayBtn.title = 'Herhaal bericht';
+        replayBtn.addEventListener('click', () => this.playTTS(fullText));
+        contentDiv.appendChild(replayBtn);
+        
+        messageDiv.appendChild(contentDiv);
+        this.chatArea.appendChild(messageDiv);
+        
+        // Start streaming
+        this.typeStream(fullText, (chunk) => {
+            contentDiv.textContent = chunk;
+            this.scrollToBottom();
+        }, () => {
+            // Streaming complete
+            this.isStreaming = false;
+            this.addMessage(fullText, 'assistant');
+            this.playTTS(fullText);
+        });
+    }
+
+    typeStream(text, onChunk, onComplete) {
+        const words = text.split(' ');
+        let currentIndex = 0;
+        
+        const streamNext = () => {
+            if (currentIndex < words.length) {
+                const chunk = words.slice(0, currentIndex + 1).join(' ');
+                onChunk(chunk);
+                currentIndex++;
+                
+                // Start TTS after first few words
+                if (currentIndex === 3) {
+                    this.playTTS(text);
+                }
+                
+                setTimeout(streamNext, 25); // 25ms delay between words
+            } else {
+                onComplete();
+            }
+        };
+        
+        streamNext();
     }
 
     async playTTS(text) {
@@ -314,9 +433,11 @@ class SpanishLearningApp {
         this.chatHistories[this.currentLevel].push({ role, text });
         this.saveChatHistory(this.currentLevel);
         
-        // Add to DOM
-        this.addMessageToDOM(text, role);
-        this.scrollToBottom();
+        // Add to DOM (only if not already streaming)
+        if (!this.isStreaming || role === 'user') {
+            this.addMessageToDOM(text, role);
+            this.scrollToBottom();
+        }
     }
 
     addMessageToDOM(text, role) {
@@ -405,6 +526,21 @@ class SpanishLearningApp {
         try {
             const audioUrl = URL.createObjectURL(audioBlob);
             this.audioPlayer.src = audioUrl;
+            
+            // Wait for audio to be ready
+            await new Promise((resolve) => {
+                const checkReady = () => {
+                    if (this.audioPlayer.readyState >= 4) {
+                        resolve();
+                    } else {
+                        this.audioPlayer.addEventListener('canplaythrough', resolve, { once: true });
+                    }
+                };
+                checkReady();
+            });
+            
+            // Small delay for clarity
+            await new Promise(resolve => setTimeout(resolve, 120));
             
             // Try to play
             const playPromise = this.audioPlayer.play();
