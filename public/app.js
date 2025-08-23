@@ -58,7 +58,7 @@ class SpanishLearningApp {
         // Reset chat button
         this.resetChatBtn.addEventListener('click', () => this.resetCurrentLevel());
 
-        // Microphone events
+        // Microphone events - use pointer events for better cross-device support
         this.micBtn.addEventListener('pointerdown', (e) => this.startRecording(e));
         this.micBtn.addEventListener('pointerup', () => this.stopRecording());
         this.micBtn.addEventListener('pointercancel', () => this.stopRecording());
@@ -366,8 +366,8 @@ class SpanishLearningApp {
             
             const result = await response.json();
             if (result.reply) {
-                // Start streaming the reply
-                this.streamTutorResponse(result.reply);
+                // Create single assistant message with streaming
+                this.createAssistantMessage(result.reply);
             }
             
         } catch (error) {
@@ -378,13 +378,10 @@ class SpanishLearningApp {
         }
     }
 
-    streamTutorResponse(fullText) {
-        if (this.isStreaming) return;
-        
-        this.isStreaming = true;
+    createAssistantMessage(fullText) {
         const messageId = this.generateMessageId();
         
-        // Create message container
+        // Create single message container
         const messageDiv = document.createElement('div');
         messageDiv.className = 'message tutor fade-in';
         messageDiv.dataset.messageId = messageId;
@@ -404,13 +401,12 @@ class SpanishLearningApp {
         messageDiv.appendChild(contentDiv);
         this.chatArea.appendChild(messageDiv);
         
-        // Start streaming
+        // Start streaming text
         this.typeStream(fullText, (chunk) => {
             contentDiv.textContent = chunk;
             this.scrollToBottom();
         }, () => {
-            // Streaming complete
-            this.isStreaming = false;
+            // Streaming complete - add to history and play TTS once
             this.addMessage(fullText, 'assistant', messageId);
             this.playTTS(fullText, messageId);
         });
@@ -425,12 +421,6 @@ class SpanishLearningApp {
                 const chunk = words.slice(0, currentIndex + 1).join(' ');
                 onChunk(chunk);
                 currentIndex++;
-                
-                // Start TTS after first few words
-                if (currentIndex === 3) {
-                    // Don't start TTS here - wait for completion
-                }
-                
                 setTimeout(streamNext, 25); // 25ms delay between words
             } else {
                 onComplete();
@@ -517,7 +507,11 @@ class SpanishLearningApp {
     }
 
     scrollToBottom() {
-        this.chatArea.scrollTop = this.chatArea.scrollHeight;
+        // Smooth scroll to bottom
+        this.chatArea.scrollTo({
+            top: this.chatArea.scrollHeight,
+            behavior: 'smooth'
+        });
     }
 
     showError(message) {

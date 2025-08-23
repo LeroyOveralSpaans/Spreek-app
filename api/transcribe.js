@@ -53,6 +53,8 @@ export default async function handler(req, res) {
         openAIFormData.append('file', new Blob([audioBuffer], { type: mimeType }), `audio.${fileExtension}`);
         openAIFormData.append('model', 'whisper-1');
         openAIFormData.append('language', 'es'); // Force Spanish transcription
+        
+        // Let the browser handle Content-Type automatically for FormData
 
         // Call OpenAI Whisper API
         const response = await fetch('https://api.openai.com/v1/audio/transcriptions', {

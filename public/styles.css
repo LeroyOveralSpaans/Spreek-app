@@ -423,11 +423,17 @@ body {
     .level-selector {
         flex-direction: column;
         gap: 0.25rem;
+        align-items: center;
     }
     
     .level-dropdown {
         padding: 0.4rem 0.8rem;
         font-size: 0.8rem;
+    }
+    
+    .reset-chat-btn {
+        padding: 0.3rem 0.6rem;
+        font-size: 0.75rem;
     }
     
     .input-area {
@@ -449,6 +455,23 @@ body {
         width: 45px;
         height: 45px;
     }
+    
+    /* Ensure input bar stays visible on mobile */
+    .bottom-bar {
+        position: sticky;
+        bottom: 0;
+        background: white;
+        z-index: 10;
+        border-top: 1px solid #e1e5e9;
+    }
+    
+    /* Chat area should scroll between header and input */
+    .chat-area {
+        flex: 1;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        padding: 0.75rem;
+    }
 }
 
 @media (max-width: 480px) {
@@ -469,8 +492,34 @@ body {
         font-size: 0.75rem;
     }
     
+    .reset-chat-btn {
+        padding: 0.25rem 0.5rem;
+        font-size: 0.7rem;
+    }
+    
     .begin-chat-btn {
         padding: 0.75rem 1.5rem;
         font-size: 1rem;
+    }
+    
+    /* iPhone specific adjustments */
+    .input-area {
+        gap: 0.4rem;
+    }
+    
+    .mic-btn {
+        width: 48px;
+        height: 48px;
+        font-size: 1.1rem;
+    }
+    
+    .send-btn {
+        width: 42px;
+        height: 42px;
+    }
+    
+    #textInput {
+        padding: 0.6rem 0.8rem;
+        font-size: 0.9rem;
     }
 }

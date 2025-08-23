@@ -42,27 +42,7 @@ export default async function handler(req, res) {
             normalizedText += '.';
         }
 
-        // Apply Castilian Spanish pronunciation using SSML/IPA
-        // Convert z, ce, ci to IPA θ (interdental fricative like English "th")
-        let castilianText = normalizedText;
-        
-        // Apply SSML/IPA transformations for Castilian pronunciation
-        castilianText = castilianText
-            // Convert 'z' to IPA θ (interdental fricative)
-            .replace(/\b([Zz])([a-zA-Z]*)\b/g, '<phoneme alphabet="ipa" ph="θ$2">$1$2</phoneme>')
-            // Convert 'ce' to IPA θe
-            .replace(/\b([Cc])(e[a-zA-Z]*)\b/g, '<phoneme alphabet="ipa" ph="θe$2">$1e$2</phoneme>')
-            // Convert 'ci' to IPA θi
-            .replace(/\b([Cc])(i[a-zA-Z]*)\b/g, '<phoneme alphabet="ipa" ph="θi$2">$1i$2</phoneme>')
-            // Convert 'Ce' to IPA θe (uppercase)
-            .replace(/\b([Cc])(e[a-zA-Z]*)\b/g, '<phoneme alphabet="ipa" ph="θe$2">$1e$2</phoneme>')
-            // Convert 'Ci' to IPA θi (uppercase)
-            .replace(/\b([Cc])(i[a-zA-Z]*)\b/g, '<phoneme alphabet="ipa" ph="θi$2">$1i$2</phoneme>');
-
-        // Wrap in SSML with Castilian Spanish language hint
-        const ssmlText = `<speak xml:lang="es-ES">${castilianText}</speak>`;
-
-        // Call OpenAI TTS API with gpt-4o-mini-tts
+        // Call OpenAI TTS API with gpt-4o-mini-tts - just send the raw text
         const response = await fetch('https://api.openai.com/v1/audio/speech', {
             method: 'POST',
             headers: {
@@ -71,7 +51,7 @@ export default async function handler(req, res) {
             },
             body: JSON.stringify({
                 model: 'gpt-4o-mini-tts',
-                input: ssmlText,
+                input: normalizedText,
                 voice: 'nova',
                 response_format: 'mp3',
                 speed: 1.0
