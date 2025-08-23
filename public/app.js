@@ -1,3 +1,5 @@
+const DEBUG = true;
+
 class SpanishLearningApp {
     constructor() {
         this.currentLevel = 'A1';
@@ -46,6 +48,8 @@ class SpanishLearningApp {
         this.beginChatContainer = document.getElementById('beginChatContainer');
         this.bottomBar = document.getElementById('bottomBar');
         this.resetChatBtn = document.getElementById('resetChatBtn');
+        this.startBeep = document.getElementById('startBeep');
+        this.stopBeep = document.getElementById('stopBeep');
     }
 
     bindEvents() {
@@ -176,6 +180,8 @@ class SpanishLearningApp {
                 } 
             });
             
+            if (DEBUG) console.log('Microphone permission granted, stream obtained');
+            
             // Unlock audio
             await this.unlockAudio();
             
@@ -232,9 +238,16 @@ class SpanishLearningApp {
     }
 
     async startRecording(e) {
-        if (this.isRecording || !this.chatActivated || !this.audioStream) return;
+        if (this.isRecording || !this.chatActivated || !this.audioStream) {
+            if (DEBUG) console.log('Recording blocked:', { isRecording: this.isRecording, chatActivated: this.chatActivated, hasStream: !!this.audioStream });
+            return;
+        }
         
         try {
+            // Play start beep
+            this.startBeep.currentTime = 0;
+            await this.startBeep.play();
+            
             // Determine best MIME type
             let mimeType = 'audio/webm;codecs=opus';
             if (!MediaRecorder.isTypeSupported(mimeType)) {
@@ -244,18 +257,22 @@ class SpanishLearningApp {
                 }
             }
             
+            if (DEBUG) console.log('Chosen MIME type:', mimeType);
+            
             this.mediaRecorder = new MediaRecorder(this.audioStream, { mimeType });
             this.audioChunks = [];
             
             this.mediaRecorder.ondataavailable = (event) => {
                 if (event.data.size > 0) {
                     this.audioChunks.push(event.data);
+                    if (DEBUG) console.log('Audio chunk received, size:', event.data.size);
                 }
             };
             
             this.mediaRecorder.onstop = async () => {
                 if (this.audioChunks.length > 0) {
                     const audioBlob = new Blob(this.audioChunks, { type: this.mediaRecorder.mimeType });
+                    if (DEBUG) console.log('Recording stopped, blob size:', audioBlob.size, 'bytes, chunks:', this.audioChunks.length);
                     await this.processAudio(audioBlob);
                 }
             };
@@ -266,6 +283,8 @@ class SpanishLearningApp {
             this.micBtn.classList.add('recording');
             this.timer.style.display = 'flex';
             this.timer.textContent = '00';
+            
+            if (DEBUG) console.log('Recording started');
             
             this.recordingTimer = setInterval(() => {
                 this.recordingSeconds++;
@@ -278,8 +297,15 @@ class SpanishLearningApp {
         }
     }
 
-    stopRecording() {
-        if (!this.isRecording) return;
+    async stopRecording() {
+        if (!this.isRecording) {
+            if (DEBUG) console.log('Stop recording called but not recording');
+            return;
+        }
+        
+        // Play stop beep
+        this.stopBeep.currentTime = 0;
+        await this.stopBeep.play();
         
         this.isRecording = false;
         this.micBtn.classList.remove('recording');
@@ -291,32 +317,46 @@ class SpanishLearningApp {
         }
         
         if (this.mediaRecorder && this.mediaRecorder.state === 'recording') {
+            if (DEBUG) console.log('Stopping MediaRecorder');
             this.mediaRecorder.stop();
         }
     }
 
     async processAudio(audioBlob) {
         try {
-            const formData = new FormData();
-            
-            // Determine file extension based on MIME type
-            let extension = 'webm';
+            // Determine filename by MIME type
+            let filename = 'recording.webm';
             if (audioBlob.type.includes('mp4')) {
-                extension = 'mp4';
+                filename = 'recording.mp4';
+            } else if (audioBlob.type.includes('wav')) {
+                filename = 'recording.wav';
             }
             
-            formData.append('audio', audioBlob, `recording.${extension}`);
+            if (DEBUG) console.log('Processing audio:', { filename, mimeType: audioBlob.type, size: audioBlob.size });
             
+            // Convert to raw bytes
+            const arrayBuffer = await audioBlob.arrayBuffer();
+            
+            // Send raw bytes to server
             const response = await fetch('/api/transcribe', {
                 method: 'POST',
-                body: formData
+                headers: {
+                    'Content-Type': 'application/octet-stream',
+                    'X-Filename': filename,
+                    'X-Mime': audioBlob.type || 'application/octet-stream'
+                },
+                body: arrayBuffer
             });
+            
+            if (DEBUG) console.log('Transcribe POST status:', response.status);
             
             if (!response.ok) {
                 throw new Error('Transcription failed');
             }
             
             const result = await response.json();
+            if (DEBUG) console.log('Transcribe result:', result);
+            
             if (result.text && result.text.trim()) {
                 this.addMessage(result.text, 'user');
                 await this.getChatResponse(result.text);
@@ -339,7 +379,10 @@ class SpanishLearningApp {
     }
 
     async getChatResponse(text) {
-        if (this.chatInFlight) return; // Prevent duplicate requests
+        if (this.chatInFlight) {
+            if (DEBUG) console.log('Chat request blocked - already in flight');
+            return;
+        }
         
         this.chatInFlight = true;
         
@@ -433,6 +476,7 @@ class SpanishLearningApp {
     async playTTS(text, messageId) {
         // Prevent duplicate TTS for the same message
         if (messageId && this.playedMessageIds.has(messageId)) {
+            if (DEBUG) console.log('TTS blocked - already played for message:', messageId);
             return;
         }
         
@@ -455,6 +499,7 @@ class SpanishLearningApp {
             // Mark message as played
             if (messageId) {
                 this.playedMessageIds.add(messageId);
+                if (DEBUG) console.log('TTS enqueued for message:', messageId);
             }
             
         } catch (error) {

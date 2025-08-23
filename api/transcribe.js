@@ -2,7 +2,7 @@ export default async function handler(req, res) {
     // Set CORS headers
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Filename, X-Mime');
 
     // Handle preflight requests
     if (req.method === 'OPTIONS') {
@@ -24,43 +24,36 @@ export default async function handler(req, res) {
             return;
         }
 
-        // Get the audio file from the request
-        const formData = await req.formData();
-        const audioFile = formData.get('audio');
-
-        if (!audioFile) {
-            res.status(400).json({ error: 'No audio file provided' });
+        // Read raw bytes from request body
+        const audioBuffer = Buffer.from(req.body);
+        
+        if (audioBuffer.length === 0) {
+            res.status(400).json({ error: 'No audio data provided' });
             return;
         }
 
-        // Convert the file to a buffer
-        const audioBuffer = Buffer.from(await audioFile.arrayBuffer());
+        // Read headers for filename and MIME type
+        const filename = req.headers['x-filename'] || 'recording.webm';
+        const mimeType = req.headers['x-mime'] || 'audio/webm';
 
-        // Determine file type and extension
-        let fileExtension = 'webm';
-        let mimeType = 'audio/webm';
-        
-        if (audioFile.type.includes('mp4') || audioFile.name?.includes('.mp4')) {
-            fileExtension = 'mp4';
-            mimeType = 'audio/mp4';
-        } else if (audioFile.type.includes('webm') || audioFile.name?.includes('.webm')) {
-            fileExtension = 'webm';
-            mimeType = 'audio/webm';
-        }
-
-        // Create form data for OpenAI with explicit Spanish language hint
+        // Build server-side FormData for OpenAI Whisper
+        const FormData = require('form-data');
         const openAIFormData = new FormData();
-        openAIFormData.append('file', new Blob([audioBuffer], { type: mimeType }), `audio.${fileExtension}`);
+        
+        // Create Blob-like object for FormData
+        openAIFormData.append('file', audioBuffer, {
+            filename: filename,
+            contentType: mimeType
+        });
         openAIFormData.append('model', 'whisper-1');
         openAIFormData.append('language', 'es'); // Force Spanish transcription
-        
-        // Let the browser handle Content-Type automatically for FormData
 
         // Call OpenAI Whisper API
         const response = await fetch('https://api.openai.com/v1/audio/transcriptions', {
             method: 'POST',
             headers: {
-                'Authorization': `Bearer ${apiKey}`
+                'Authorization': `Bearer ${apiKey}`,
+                ...openAIFormData.getHeaders()
             },
             body: openAIFormData
         });
