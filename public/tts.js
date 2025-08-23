@@ -1,26 +1,25 @@
-/* tts.js — gpt-4o-mini-tts helper */
-const OPENAI_API_KEY = window.OPENAI_API_KEY || "<PUT_KEY_HERE>";
+// tts.js — speak only, no UI writes
 
-async function synthesizeTTS(text, { voice = "nova", format = "mp3", language = "es-ES" } = {}) {
-  const res = await fetch("https://api.openai.com/v1/audio/speech", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${OPENAI_API_KEY}`
-    },
-    body: JSON.stringify({
-      model: "gpt-4o-mini-tts",
-      input: text,
-      voice,
-      format,
-      language
-    })
-  });
-  if (!res.ok) {
-    throw new Error("TTS failed: " + (await res.text()));
+async function speak(text) {
+  if (!text?.trim()) return;
+  try {
+    const r = await fetch('/api/tts', {
+      method: 'POST', 
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text })
+    });
+    if (!r.ok) throw new Error('TTS HTTP ' + r.status);
+    const blob = await r.blob();
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    await audio.play();
+  } catch (e) {
+    window.dispatchEvent(new CustomEvent('trace', { 
+      detail: { phase: 'TTS_ERROR', error: String(e) } 
+    }));
+    alert('Audio afspelen geblokkeerd of TTS mislukt. Tik eerst op het scherm en probeer opnieuw.');
   }
-  const arrayBuffer = await res.arrayBuffer();
-  const blob = new Blob([arrayBuffer], { type: `audio/${format}` });
-  const url = URL.createObjectURL(blob);
-  return { url, blob };
 }
+
+// Make available globally
+window.speak = speak;
