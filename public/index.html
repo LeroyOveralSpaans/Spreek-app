@@ -1,37 +1,44 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="nl">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Overal Spaans – Speak & Learn</title>
+    <title>Spaans spreken app</title>
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
     <div class="app">
         <!-- Top Bar -->
         <header class="top-bar">
-            <h1>Overal Spaans – Speak & Learn</h1>
-            <div class="level-selector">
-                <button class="level-btn active" data-level="A1" data-tutor="Lucía">A1 (Lucía)</button>
-                <button class="level-btn" data-level="A2" data-tutor="María">A2 (María)</button>
-                <button class="level-btn" data-level="B2" data-tutor="Ana">B2 (Ana)</button>
-                <button class="level-btn" data-level="C1" data-tutor="Isabel">C1 (Isabel)</button>
+            <div class="header-content">
+                <div class="logo-container">
+                    <img id="logo" alt="Overal Spaans logo" src="logo.png">
+                </div>
+                <h1>Spaans spreken app</h1>
+                <div class="level-selector">
+                    <label for="levelDropdown">Kies je niveau:</label>
+                    <select id="levelDropdown" class="level-dropdown">
+                        <option value="A1">A1 beginners (makkelijker)</option>
+                        <option value="A2">A2 beginners</option>
+                        <option value="B2">B2 semi-gevorderd</option>
+                        <option value="C1">C1 gevorderd</option>
+                    </select>
+                </div>
             </div>
         </header>
 
+        <!-- Begin Chat Button -->
+        <div class="begin-chat-container" id="beginChatContainer">
+            <button class="begin-chat-btn" id="beginChatBtn">Begin chat</button>
+        </div>
+
         <!-- Chat Area -->
-        <main class="chat-area" id="chatArea">
-            <div class="welcome-message">
-                <div class="message tutor">
-                    <div class="message-content">
-                        ¡Hola! Soy <span id="tutorName">Lucía</span>. ¿Cómo estás hoy?
-                    </div>
-                </div>
-            </div>
+        <main class="chat-area" id="chatArea" style="display: none;">
+            <!-- Chat messages will be dynamically added here -->
         </main>
 
         <!-- Bottom Bar -->
-        <footer class="bottom-bar">
+        <footer class="bottom-bar" id="bottomBar" style="display: none;">
             <div class="input-area">
                 <div class="mic-container">
                     <button class="mic-btn" id="micBtn">
@@ -41,7 +48,12 @@
                 </div>
                 <div class="text-input-container">
                     <input type="text" id="textInput" placeholder="Escribe en español..." maxlength="500">
-                    <button class="send-btn" id="sendBtn">Enviar</button>
+                    <button class="send-btn" id="sendBtn" title="Versturen">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M22 2L11 13" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                            <path d="M22 2L15 22L11 13L2 9L22 2Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </button>
                 </div>
             </div>
         </footer>
@@ -49,7 +61,7 @@
         <!-- Audio unlock overlay -->
         <div class="audio-overlay" id="audioOverlay" style="display: none;">
             <div class="audio-overlay-content">
-                <p>Tap to enable sound</p>
+                <p>Tik op Begin chat om geluid in te schakelen.</p>
                 <button id="unlockAudioBtn">Enable Audio</button>
             </div>
         </div>

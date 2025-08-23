@@ -25,7 +25,7 @@ export default async function handler(req, res) {
         }
 
         // Parse request body
-        const { level, text } = req.body;
+        const { level, messages, text } = req.body;
 
         if (!level || !text) {
             res.status(400).json({ error: 'Missing level or text parameter' });
@@ -70,6 +70,25 @@ Keep replies under 40 words. No emojis or formatting. Ask naturally if something
             return;
         }
 
+        // Prepare messages array for OpenAI
+        const openAIMessages = [
+            { role: 'system', content: systemPrompt }
+        ];
+
+        // Add conversation history if provided (limit to last 10 messages)
+        if (messages && Array.isArray(messages)) {
+            const recentMessages = messages.slice(-10);
+            recentMessages.forEach(msg => {
+                openAIMessages.push({
+                    role: msg.role === 'user' ? 'user' : 'assistant',
+                    content: msg.text
+                });
+            });
+        }
+
+        // Add current user message
+        openAIMessages.push({ role: 'user', content: text });
+
         // Call OpenAI Chat API
         const response = await fetch('https://api.openai.com/v1/chat/completions', {
             method: 'POST',
@@ -79,11 +98,8 @@ Keep replies under 40 words. No emojis or formatting. Ask naturally if something
             },
             body: JSON.stringify({
                 model: 'gpt-4o',
-                messages: [
-                    { role: 'system', content: systemPrompt },
-                    { role: 'user', content: text }
-                ],
-                max_tokens: 150,
+                messages: openAIMessages,
+                max_tokens: 200,
                 temperature: 0.7
             })
         });
