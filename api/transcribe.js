@@ -61,9 +61,11 @@ export default async function handler(req, res) {
         if (!response.ok) {
             const errorData = await response.json();
             console.error('OpenAI API error:', errorData);
-            res.status(response.status).json({ error: 'Transcription failed' });
+            res.status(response.status).json({ error: 'Er ging iets mis bij het omzetten van spraak naar tekst. Probeer het opnieuw.' });
             return;
         }
+
+
 
         const result = await response.json();
         
