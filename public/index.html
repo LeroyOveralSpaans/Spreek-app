@@ -79,5 +79,11 @@
     <script src="chat.js"></script>
     <script src="tts.js"></script>
     <script src="app.js"></script>
+    <script>
+        // Bootstrap after DOM is ready
+        window.addEventListener('DOMContentLoaded', () => {
+            window.app = new SpanishLearningApp();
+        });
+    </script>
 </body>
 </html>
