@@ -21,6 +21,9 @@ class SpanishLearningApp {
         };
         this.audioStream = null;
         this.isStreaming = false;
+        this.chatInFlight = false;
+        this.playedMessageIds = new Set();
+        this.messageIdCounter = 0;
         
         this.initializeElements();
         this.bindEvents();
@@ -42,6 +45,7 @@ class SpanishLearningApp {
         this.beginChatBtn = document.getElementById('beginChatBtn');
         this.beginChatContainer = document.getElementById('beginChatContainer');
         this.bottomBar = document.getElementById('bottomBar');
+        this.resetChatBtn = document.getElementById('resetChatBtn');
     }
 
     bindEvents() {
@@ -50,6 +54,9 @@ class SpanishLearningApp {
 
         // Begin chat button
         this.beginChatBtn.addEventListener('click', () => this.activateChat());
+
+        // Reset chat button
+        this.resetChatBtn.addEventListener('click', () => this.resetCurrentLevel());
 
         // Microphone events
         this.micBtn.addEventListener('pointerdown', (e) => this.startRecording(e));
@@ -126,7 +133,7 @@ class SpanishLearningApp {
         
         const history = this.chatHistories[this.currentLevel];
         history.forEach(message => {
-            this.addMessageToDOM(message.text, message.role);
+            this.addMessageToDOM(message.text, message.role, message.messageId);
         });
         
         this.scrollToBottom();
@@ -134,8 +141,28 @@ class SpanishLearningApp {
 
     createGreetingMessage() {
         const greeting = `¡Hola! Soy ${this.currentTutor}. ¿Cómo estás hoy?`;
-        this.addMessage(greeting, 'assistant');
-        this.playTTS(greeting);
+        const messageId = this.generateMessageId();
+        this.addMessage(greeting, 'assistant', messageId);
+        this.playTTS(greeting, messageId);
+    }
+
+    generateMessageId() {
+        return `msg_${Date.now()}_${++this.messageIdCounter}`;
+    }
+
+    resetCurrentLevel() {
+        // Clear only the current level's history
+        this.chatHistories[this.currentLevel] = [];
+        this.saveChatHistory(this.currentLevel);
+        
+        // Clear the chat UI
+        this.chatArea.innerHTML = '';
+        
+        // Show reset confirmation
+        this.showError('Chat is gewist voor dit niveau.');
+        
+        // Create greeting and autoplay it
+        this.createGreetingMessage();
     }
 
     async activateChat() {
@@ -312,6 +339,10 @@ class SpanishLearningApp {
     }
 
     async getChatResponse(text) {
+        if (this.chatInFlight) return; // Prevent duplicate requests
+        
+        this.chatInFlight = true;
+        
         try {
             // Get last 10 messages for this level
             const history = this.chatHistories[this.currentLevel];
@@ -342,6 +373,8 @@ class SpanishLearningApp {
         } catch (error) {
             console.error('Error getting chat response:', error);
             this.showError('Er is een fout opgetreden bij het ophalen van het antwoord.');
+        } finally {
+            this.chatInFlight = false;
         }
     }
 
@@ -349,10 +382,12 @@ class SpanishLearningApp {
         if (this.isStreaming) return;
         
         this.isStreaming = true;
+        const messageId = this.generateMessageId();
         
         // Create message container
         const messageDiv = document.createElement('div');
         messageDiv.className = 'message tutor fade-in';
+        messageDiv.dataset.messageId = messageId;
         
         const contentDiv = document.createElement('div');
         contentDiv.className = 'message-content';
@@ -363,7 +398,7 @@ class SpanishLearningApp {
         replayBtn.className = 'replay-btn';
         replayBtn.innerHTML = '🔊';
         replayBtn.title = 'Herhaal bericht';
-        replayBtn.addEventListener('click', () => this.playTTS(fullText));
+        replayBtn.addEventListener('click', () => this.playTTS(fullText, messageId));
         contentDiv.appendChild(replayBtn);
         
         messageDiv.appendChild(contentDiv);
@@ -376,8 +411,8 @@ class SpanishLearningApp {
         }, () => {
             // Streaming complete
             this.isStreaming = false;
-            this.addMessage(fullText, 'assistant');
-            this.playTTS(fullText);
+            this.addMessage(fullText, 'assistant', messageId);
+            this.playTTS(fullText, messageId);
         });
     }
 
@@ -393,7 +428,7 @@ class SpanishLearningApp {
                 
                 // Start TTS after first few words
                 if (currentIndex === 3) {
-                    this.playTTS(text);
+                    // Don't start TTS here - wait for completion
                 }
                 
                 setTimeout(streamNext, 25); // 25ms delay between words
@@ -405,7 +440,12 @@ class SpanishLearningApp {
         streamNext();
     }
 
-    async playTTS(text) {
+    async playTTS(text, messageId) {
+        // Prevent duplicate TTS for the same message
+        if (messageId && this.playedMessageIds.has(messageId)) {
+            return;
+        }
+        
         try {
             const response = await fetch('/api/tts', {
                 method: 'POST',
@@ -422,27 +462,41 @@ class SpanishLearningApp {
             const audioBlob = await response.blob();
             this.enqueueAudio(audioBlob);
             
+            // Mark message as played
+            if (messageId) {
+                this.playedMessageIds.add(messageId);
+            }
+            
         } catch (error) {
             console.error('Error playing TTS:', error);
             this.showError('Afspelen is mislukt. Tik op "Begin chat" en probeer opnieuw.');
         }
     }
 
-    addMessage(text, role) {
+    addMessage(text, role, messageId = null) {
+        const finalMessageId = messageId || this.generateMessageId();
+        
         // Add to chat history
-        this.chatHistories[this.currentLevel].push({ role, text });
+        this.chatHistories[this.currentLevel].push({ 
+            role, 
+            text, 
+            messageId: finalMessageId 
+        });
         this.saveChatHistory(this.currentLevel);
         
         // Add to DOM (only if not already streaming)
         if (!this.isStreaming || role === 'user') {
-            this.addMessageToDOM(text, role);
+            this.addMessageToDOM(text, role, finalMessageId);
             this.scrollToBottom();
         }
     }
 
-    addMessageToDOM(text, role) {
+    addMessageToDOM(text, role, messageId) {
         const messageDiv = document.createElement('div');
         messageDiv.className = `message ${role === 'user' ? 'student' : 'tutor'}`;
+        if (messageId) {
+            messageDiv.dataset.messageId = messageId;
+        }
         
         const contentDiv = document.createElement('div');
         contentDiv.className = 'message-content';
@@ -454,7 +508,7 @@ class SpanishLearningApp {
             replayBtn.className = 'replay-btn';
             replayBtn.innerHTML = '🔊';
             replayBtn.title = 'Herhaal bericht';
-            replayBtn.addEventListener('click', () => this.playTTS(text));
+            replayBtn.addEventListener('click', () => this.playTTS(text, messageId));
             contentDiv.appendChild(replayBtn);
         }
         

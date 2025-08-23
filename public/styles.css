@@ -93,6 +93,23 @@ body {
     color: white;
 }
 
+.reset-chat-btn {
+    background: rgba(255, 255, 255, 0.15);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    color: white;
+    padding: 0.4rem 0.8rem;
+    border-radius: 15px;
+    cursor: pointer;
+    font-size: 0.8rem;
+    font-weight: 500;
+    transition: all 0.3s ease;
+    outline: none;
+}
+
+.reset-chat-btn:hover {
+    background: rgba(255, 255, 255, 0.25);
+}
+
 /* Begin Chat Button */
 .begin-chat-container {
     display: flex;
